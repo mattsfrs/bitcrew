@@ -1,0 +1,22 @@
+@import 'tailwindcss';
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/pixelify-sans/500.css';
+
+@import './tokens.css';
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+}
+*:focus-visible { outline: 2px solid var(--color-accent-2); outline-offset: 1px; border-radius: 4px; }
+::selection { background: color-mix(in srgb, var(--color-accent) 35%, transparent); }
+.scroll-thin { scrollbar-width: thin; scrollbar-color: var(--color-border) transparent; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

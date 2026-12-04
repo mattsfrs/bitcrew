@@ -1,0 +1,21 @@
+node_modules/
+dist/
+data/
+.env
+.env.*
+.claude/settings.local.json
+workspace/runs/
+playwright-report/
+test-results/
+*.log
+workspace/poc-guard/
+workspace/e2e/
+dist-ssr/
+
+# rascunhos locais
+workspace/tmp/
+
+# landing page: fica só neste PC (não é publicada)
+apps/landing/
+scripts/generate-landing-assets.mjs
+.claude/launch.json
