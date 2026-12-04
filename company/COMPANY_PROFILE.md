@@ -8,7 +8,7 @@
 | Sede | Escritório virtual 3D isométrico (local, Windows) |
 | Quadro | 7 funcionários-agente: Atlas, Iris, Lyra, Orion, Sentinel, Nova, Hermes (Nova, Lyra e Hermes contratados em 2026-12-03) |
 | Jornada | Até 4 h/dia, abertura exclusivamente manual |
-| Concorrência | Máx. 2 agentes trabalhando simultaneamente |
+| Concorrência | De 1 a 7 agentes simultâneos, escolhido pelo CEO a cada jornada (padrão 2) |
 | Motor de IA | Claude Code (assinatura Claude Pro), sem API paga por padrão |
 
 ## Áreas de atuação

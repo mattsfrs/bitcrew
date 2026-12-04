@@ -19,3 +19,6 @@ workspace/tmp/
 apps/landing/
 scripts/generate-landing-assets.mjs
 .claude/launch.json
+
+# projetos cadastrados pelo CEO e o que os funcionários produzem neles
+projects/

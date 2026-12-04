@@ -16,6 +16,7 @@ import { dailyRemainingMs, localDay, shiftElapsedMs, shiftRemainingMs } from '..
 import { scopeHash } from '../domain/scope.ts';
 import { cleanLocalPath, projectDirProblem } from '../domain/paths.ts';
 import { parsePlanOutput, planTaskToCreateInput, type BulkCreateTasksInput, type CreatePlanRequestInput, type PlanState } from '@nexus/shared/plan';
+import { jiraDefaultTools } from '@nexus/shared/jira';
 import { EventBus } from './events.ts';
 import type { AgentRuntime, RunHandle, RunResult } from '../runtime/types.ts';
 
@@ -26,6 +27,7 @@ export class NexusError extends Error {
 }
 
 type Task = typeof s.tasks.$inferSelect;
+export type TaskCreator = 'ceo' | 'jira' | AgentId;
 type Shift = typeof s.workShifts.$inferSelect;
 type Meeting = typeof s.meetings.$inferSelect;
 type Approval = typeof s.approvals.$inferSelect;
@@ -416,6 +418,9 @@ export class Nexus {
     if (confirmName.trim() !== p.name.trim()) throw new NexusError('confirm_mismatch', 'Digite o nome exato do projeto para confirmar a exclusão.');
     const blocker = this.projectDeleteBlocker(id);
     if (blocker) throw new NexusError('project_has_history', blocker);
+    if (this.db.select({ id: s.jiraConfig.id }).from(s.jiraConfig).where(eq(s.jiraConfig.projectId, id)).get()) {
+      throw new NexusError('project_in_use', 'Este projeto recebe as tarefas do Jira. Troque o projeto de destino em Configurações → Integrações antes de excluí-lo.');
+    }
     const taskIds = this.db.select({ id: s.tasks.id }).from(s.tasks).where(eq(s.tasks.projectId, id)).all().map((t) => t.id);
     const meetings = this.db.select().from(s.meetings).where(eq(s.meetings.projectId, id)).all();
     const approvalIds = [...new Set([
@@ -435,6 +440,7 @@ export class Nexus {
         tx.delete(s.taskDependencies).where(inArray(s.taskDependencies.dependsOnId, taskIds)).run();
         tx.delete(s.taskComments).where(inArray(s.taskComments.taskId, taskIds)).run();
         tx.delete(s.taskArtifacts).where(inArray(s.taskArtifacts.taskId, taskIds)).run();
+        tx.delete(s.jiraLinks).where(inArray(s.jiraLinks.taskId, taskIds)).run();
         tx.delete(s.tasks).where(inArray(s.tasks.id, taskIds)).run();
       }
       tx.delete(s.projectMembers).where(eq(s.projectMembers.projectId, id)).run();
@@ -452,11 +458,15 @@ export class Nexus {
     return `NX-${n + 1}`;
   }
 
-  /** Creates a task. `createdBy` is 'ceo' for CEO tasks or an agent id for proposals. Never auto-approved. */
-  createTask(input: CreateTaskInput, createdBy: 'ceo' | AgentId = 'ceo') {
+  /**
+   * Creates a task. `createdBy` is 'ceo' for CEO tasks, an agent id for proposals, or 'jira' for imported issues.
+   * Never auto-approved. Only Jira imports may have no assignee (no routing rule matched): the CEO picks one later.
+   */
+  createTask(input: Omit<CreateTaskInput, 'assigneeId'> & { assigneeId: AgentId | null }, createdBy: TaskCreator = 'ceo') {
     const now = this.now();
     this.assertProjectActive(input.projectId);
-    this.assertToolsAllowed(input.assigneeId, input.scope);
+    if (!input.assigneeId && createdBy !== 'jira') throw new NexusError('assignee_required', 'Escolha o funcionário responsável.');
+    if (input.assigneeId) this.assertToolsAllowed(input.assigneeId, input.scope);
     const id = nanoid(12);
     const status: TaskStatus = createdBy === 'ceo' ? 'draft' : 'proposed';
     this.db.transaction((tx) => {
@@ -464,14 +474,38 @@ export class Nexus {
         id, key: this.nextTaskKey(), projectId: input.projectId, title: input.title, description: input.description,
         objective: input.objective, assigneeId: input.assigneeId, status, priority: input.priority, complexity: input.complexity,
         expectedResult: input.expectedResult, acceptanceCriteria: input.acceptanceCriteria, risks: input.risks,
-        scope: input.scope, scopeHash: scopeHash({ assigneeId: input.assigneeId, projectId: input.projectId, scope: input.scope }),
+        scope: input.scope, scopeHash: scopeHash({ assigneeId: input.assigneeId ?? '', projectId: input.projectId, scope: input.scope }),
         createdBy, createdAt: now, updatedAt: now,
       }).run();
       for (const dep of input.dependsOn) tx.insert(s.taskDependencies).values({ taskId: id, dependsOnId: dep }).onConflictDoNothing().run();
     });
-    this.bus.publish({ type: createdBy === 'ceo' ? 'task.created' : 'task.proposed', source: createdBy === 'ceo' ? 'ceo' : 'runtime', taskId: id, projectId: input.projectId, agentId: input.assigneeId, message: `${createdBy === 'ceo' ? 'Tarefa criada' : 'Tarefa proposta'}: ${input.title}` });
-    if (createdBy !== 'ceo') this.requestExecutionApproval(id, createdBy);
+    this.bus.publish({ type: createdBy === 'ceo' ? 'task.created' : 'task.proposed', source: createdBy === 'ceo' ? 'ceo' : createdBy === 'jira' ? 'system' : 'runtime', taskId: id, projectId: input.projectId, agentId: input.assigneeId, message: `${createdBy === 'ceo' ? 'Tarefa criada' : createdBy === 'jira' ? 'Tarefa importada do Jira' : 'Tarefa proposta'}: ${input.title}` });
+    if (createdBy !== 'ceo' && input.assigneeId) this.requestExecutionApproval(id, createdBy);
     return this.task(id);
+  }
+
+  /**
+   * CEO picks the employee of a task that has none (Jira import without a routing rule), or changes it before approval.
+   * Starts with the employee's default file tools when the scope has none; imported tasks then go to the approval queue.
+   */
+  assignTask(taskId: string, assigneeId: AgentId) {
+    const t = this.task(taskId);
+    if (!['draft', 'proposed'].includes(t.status)) throw new NexusError('locked', 'Só é possível escolher o responsável de tarefas em rascunho ou propostas.');
+    const scope: TaskScope = t.scope.tools.length ? { ...t.scope, tools: t.scope.tools.filter((x) => AGENT_TOOL_ALLOWLIST[assigneeId].includes(x)) } : { ...t.scope, tools: jiraDefaultTools(assigneeId) };
+    this.db.update(s.tasks).set({
+      assigneeId, scope, scopeHash: scopeHash({ assigneeId, projectId: t.projectId, scope }), updatedAt: this.now(),
+    }).where(eq(s.tasks.id, taskId)).run();
+    this.audit('ceo', 'task.assigned', taskId, { from: t.assigneeId, to: assigneeId });
+    this.bus.publish({ type: 'task.updated', source: 'ceo', taskId, projectId: t.projectId, agentId: assigneeId, message: `${t.key}: responsável definido` });
+    if (t.createdBy === 'jira' && t.status === 'proposed') this.requestExecutionApproval(taskId, 'jira');
+    return this.task(taskId);
+  }
+
+  /** Where a task came from, shown on its approval (imported text must be read with extra care). */
+  private origin(t: Task): { origin?: { kind: 'jira'; key: string; url: string } } {
+    if (t.createdBy !== 'jira') return {};
+    const l = this.db.select().from(s.jiraLinks).where(eq(s.jiraLinks.taskId, t.id)).get();
+    return l ? { origin: { kind: 'jira', key: l.issueKey, url: l.issueUrl } } : { origin: { kind: 'jira', key: '', url: '' } };
   }
 
   task(id: string): Task {
@@ -514,8 +548,8 @@ export class Nexus {
   updateTaskScope(taskId: string, patch: { scope: TaskScope; title?: string; acceptanceCriteria?: string[] }) {
     const t = this.task(taskId);
     if (['in_progress', 'done', 'cancelled'].includes(t.status)) throw new NexusError('locked', 'Esta tarefa não pode mais ter o escopo alterado.');
-    this.assertToolsAllowed(t.assigneeId as AgentId, patch.scope);
-    const newHash = scopeHash({ assigneeId: t.assigneeId, projectId: t.projectId, scope: patch.scope });
+    if (t.assigneeId) this.assertToolsAllowed(t.assigneeId as AgentId, patch.scope);
+    const newHash = scopeHash({ assigneeId: t.assigneeId ?? '', projectId: t.projectId, scope: patch.scope });
     this.db.update(s.tasks).set({
       scope: patch.scope, scopeHash: newHash, title: patch.title ?? t.title,
       acceptanceCriteria: patch.acceptanceCriteria ?? t.acceptanceCriteria, updatedAt: this.now(),
@@ -536,6 +570,7 @@ export class Nexus {
   /** Puts a task in the approval queue. Creating a request never grants it. */
   requestExecutionApproval(taskId: string, requestedBy: string, reason = '') {
     const t = this.task(taskId);
+    if (!t.assigneeId) throw new NexusError('assignee_required', 'Escolha o funcionário responsável antes de enviar para aprovação.');
     const existing = this.db.select().from(s.approvals).where(and(eq(s.approvals.taskId, taskId), eq(s.approvals.status, 'pending'))).get();
     if (existing) return existing;
     if (t.status !== 'awaiting_approval') this.setTaskStatus(taskId, 'awaiting_approval', requestedBy === 'ceo' ? 'ceo' : 'system');
@@ -543,7 +578,7 @@ export class Nexus {
     this.db.insert(s.approvals).values({
       id, kind: reason === 'Mudança de escopo' ? 'scope_change' : 'execution', status: 'pending',
       title: t.title, description: t.description, taskId, agentId: t.assigneeId, projectId: t.projectId,
-      scopeHash: t.scopeHash, payload: { key: t.key, scope: t.scope, acceptanceCriteria: t.acceptanceCriteria, risks: t.risks, reason },
+      scopeHash: t.scopeHash, payload: { key: t.key, scope: t.scope, acceptanceCriteria: t.acceptanceCriteria, risks: t.risks, reason, ...this.origin(t) },
       requestedBy, createdAt: this.now(),
     }).run();
     this.bus.publish({ type: 'approval.requested', source: requestedBy === 'ceo' ? 'ceo' : 'system', taskId, projectId: t.projectId, agentId: t.assigneeId, message: `Aprovação necessária: ${t.key} ${t.title}` });
@@ -675,7 +710,8 @@ export class Nexus {
     const now = this.now();
     const company = this.company();
     const shift = this.currentShift();
-    const agent = this.db.select().from(s.agents).where(eq(s.agents.id, task.assigneeId)).get();
+    const assignee = task.assigneeId ?? '';
+    const agent = assignee ? this.db.select().from(s.agents).where(eq(s.agents.id, assignee)).get() : undefined;
     const approval = approvalId ? this.db.select().from(s.approvals).where(eq(s.approvals.id, approvalId)).get() : null;
     const runtime = this.runtime.status();
     return {
@@ -683,11 +719,11 @@ export class Nexus {
       company: { status: company.status, currentShiftId: company.currentShiftId },
       shift: shift && { ...shift, agentIds: shift.agentIds, projectIds: shift.projectIds, allowedSensitiveActions: shift.allowedSensitiveActions },
       dailyRemainingMs: dailyRemainingMs(this.usedTodayMs(now)),
-      task: { id: task.id, status: task.status, assigneeId: task.assigneeId, projectId: task.projectId, scopeHash: task.scopeHash, scope: task.scope },
+      task: { id: task.id, status: task.status, assigneeId: assignee, projectId: task.projectId, scopeHash: task.scopeHash, scope: task.scope },
       agent: agent ? { id: agent.id, active: agent.active } : null,
       approval: approval ?? null,
       runningCount: this.running.size,
-      agentIsRunning: [...this.running.values()].some((r) => r.agentId === task.assigneeId || r.participants?.includes(task.assigneeId)),
+      agentIsRunning: [...this.running.values()].some((r) => r.agentId === assignee || r.participants?.includes(assignee)),
       runtimeAvailable: runtime.detected && runtime.enabled,
       usageLimited: this.usageLimited,
     };
@@ -740,6 +776,7 @@ export class Nexus {
 
   private startExecution(task: Task, approvalId: string, shiftId: string) {
     const now = this.now();
+    const agentId = task.assigneeId as AgentId; // the gate refuses tasks without an assignee
     const executionId = nanoid(12);
     const sessionId = randomUUID();
     const project = this.db.select().from(s.projects).where(eq(s.projects.id, task.projectId)).get()!;
@@ -747,20 +784,20 @@ export class Nexus {
     fs.mkdirSync(cwd, { recursive: true });
 
     this.db.insert(s.executions).values({
-      id: executionId, taskId: task.id, agentId: task.assigneeId, approvalId, shiftId, runtime: this.runtime.kind,
+      id: executionId, taskId: task.id, agentId: agentId, approvalId, shiftId, runtime: this.runtime.kind,
       sessionId, model: task.scope.model, status: 'starting', startedAt: now,
     }).run();
     this.db.insert(s.agentRuntimeSessions).values({
-      id: sessionId, agentId: task.assigneeId, executionId, kind: this.runtime.kind === 'simulation' ? 'simulated' : 'controlled', cwd, startedAt: now,
+      id: sessionId, agentId: agentId, executionId, kind: this.runtime.kind === 'simulation' ? 'simulated' : 'controlled', cwd, startedAt: now,
     }).run();
     this.setTaskStatus(task.id, 'in_progress', 'system');
-    const running: Running = { executionId, taskId: task.id, agentId: task.assigneeId, handle: null };
+    const running: Running = { executionId, taskId: task.id, agentId: agentId, handle: null };
     this.running.set(executionId, running);
 
-    const base = { agentId: task.assigneeId, taskId: task.id, projectId: task.projectId, sessionId, correlationId: executionId };
+    const base = { agentId: agentId, taskId: task.id, projectId: task.projectId, sessionId, correlationId: executionId };
     try {
       running.handle = this.runtime.start(
-        { executionId, sessionId, agentId: task.assigneeId as AgentId, taskId: task.id, projectId: task.projectId, cwd, prompt: this.buildPrompt(task), scope: task.scope },
+        { executionId, sessionId, agentId: agentId, taskId: task.id, projectId: task.projectId, cwd, prompt: this.buildPrompt(task), scope: task.scope },
         {
           onEvent: (type, message, payload) => {
             this.bus.publish({ ...base, type, message, payload, source: this.runtime.kind === 'simulation' ? 'simulation' : 'runtime' });

@@ -12,7 +12,11 @@ export interface Project {
   priority: string; memberIds: string[]; createdAt: number;
 }
 export interface Task {
-  id: string; key: string; projectId: string; title: string; description: string; objective: string; assigneeId: string;
+  id: string; key: string; projectId: string; title: string; description: string; objective: string;
+  /** Null only for Jira imports that matched no routing rule. */
+  assigneeId: string | null;
+  /** Linked Jira issue (imported tasks). */
+  jira?: { key: string; url: string } | null;
   status: TaskStatus; priority: string; complexity: string; expectedResult: string; acceptanceCriteria: string[]; risks: string[];
   scope: TaskScope; scopeHash: string; restrictions: string; createdBy: string; createdAt: number; updatedAt: number;
 }

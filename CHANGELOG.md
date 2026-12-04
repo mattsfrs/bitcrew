@@ -20,6 +20,7 @@
 
 ## [0.1.1] — 2026-12-03
 ### Corrigido
+- **Migrações do banco** agora rodam com chaves estrangeiras desligadas e conferência de integridade no final (`foreign_key_check`). Assim, reconstruir uma tabela não apaga comentários, dependências ou artefatos em cascata.
 - **Segurança:** adapter passa `--tools` (disponibilidade exata) e `--strict-mcp-config`; a PoC mostrou que `--allowedTools` sozinho deixava ferramentas como CronCreate/RemoteTrigger/Artifact disponíveis.
 ### Adicionado
 - Evento `usage.reported` com o `rate_limit_event` oficial do stream (formato ainda não mapeado).
@@ -92,6 +93,17 @@
 
 ## [Não lançado]
 ### Adicionado
+- **Integração com o Jira Cloud** (Configurações → Integrações):
+  - **Consulta:** filtro JQL consultado em intervalo configurável, só com a empresa aberta (para ao pausar, encerrar ou na emergência).
+  - **Tarefas:** regras label/componente/tipo → funcionário; cada issue vira uma tarefa **proposta** uma única vez (`jira_links`).
+  - **Sem regra correspondente:** a tarefa nasce sem responsável e o CEO escolhe (`POST /api/tasks/:id/assign`).
+  - **Retorno ao Jira:** comentários e mudança de status opcionais e desligados por padrão, com fila e novas tentativas.
+  - **Erros:** viram eventos, com espera crescente entre tentativas e status na tela.
+  - **Token:** criptografado com DPAPI do Windows, nunca retornado nem registrado; tokens `ATATT…` são mascarados nos eventos.
+  - **Texto externo:** a descrição da issue chega marcada como dado de terceiros, com selo na aprovação.
+  - **Modo demonstração:** issues fictícias, sem nenhuma chamada ao Jira.
+  - **Testes:** 15 testes Vitest e 1 E2E. Guia em `docs/INTEGRATION_JIRA.md`.
+- **Até 7 agentes simultâneos:** o CEO escolhe de 1 a 7 ao abrir a empresa (padrão 2; aviso acima de 3).
 - **Novo nome: Bitcrew — AI Software House** (antes NEXUS HQ): interface, logo "B" no cabeçalho e no totem da recepção, documentação, agentes e skills. Nomes internos (pacotes `@nexus/*`, variáveis `NEXUS_*`, banco `data/nexus.db`, skills `nexus-*`) foram mantidos para não perder dados nem quebrar integrações.
 - **Licença:** PolyForm Noncommercial 1.0.0 (`LICENSE`) e `THIRD_PARTY_NOTICES.md`.
 - **Apoio:** link "Buy me a coffee" (buymeacoffee.com/bitcrew) no README; avatar pixel art da marca.

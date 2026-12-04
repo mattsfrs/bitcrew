@@ -10,6 +10,9 @@ import { ClaudeCliRuntime } from './runtime/claudeCli.ts';
 import { SimulationRuntime } from './runtime/simulation.ts';
 import type { AgentRuntime } from './runtime/types.ts';
 import { buildApp } from './http/app.ts';
+import { JiraService } from './services/jira.ts';
+import { JiraDemoClient, JiraHttpClient } from './services/jiraClient.ts';
+import { defaultSecretBox, plainBox } from './services/secret.ts';
 
 /** Local CEO credential: random token in data/ceo.token, read by the local web dev proxy. Never sent elsewhere. */
 function loadCeoToken(): string {
@@ -29,6 +32,15 @@ const runtime: AgentRuntime = MODE === 'demo'
 nexus = new Nexus({ db, bus, runtime, rootDir: ROOT_DIR, reportsDir: path.join(DATA_DIR, MODE === 'demo' ? 'reports-demo' : 'reports') });
 nexus.recoverOnBoot();
 
+// Jira: demo mode never touches the network (fake issues); real mode calls only the configured *.atlassian.net site.
+const demoJira = new JiraDemoClient();
+const jira = new JiraService({
+  nexus,
+  box: MODE === 'demo' ? plainBox : defaultSecretBox(),
+  makeClient: (creds) => (MODE === 'demo' ? demoJira : new JiraHttpClient(creds)),
+  simulated: MODE === 'demo',
+});
+
 const app = buildApp({
   nexus,
   ceoToken: loadCeoToken(),
@@ -36,9 +48,14 @@ const app = buildApp({
   allowedHosts: new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]),
   mode: MODE,
   backupDir: path.join(DATA_DIR, 'backups'),
+  jira,
 });
 
-setInterval(() => void nexus.tick().catch((e) => console.error('[nexus] tick error', e)), SHIFT_TICK_MS).unref();
+setInterval(() => {
+  void nexus.tick().catch((e) => console.error('[nexus] tick error', e));
+  // Errors are recorded on the integration status; never logged with details (no secrets in logs).
+  void jira.tick().catch(() => console.error('[nexus] jira tick error'));
+}, SHIFT_TICK_MS).unref();
 
 await app.listen({ host: HOST, port: PORT });
 console.log(`[nexus] ${MODE === 'demo' ? 'SIMULAÇÃO' : 'real'} · http://${HOST}:${PORT} · db=${path.relative(ROOT_DIR, DB_FILE)} · runtime=${runtime.status().detail}`);

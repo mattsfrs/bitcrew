@@ -28,3 +28,8 @@ Lista honesta do que **não** existe ou **não** foi verificado. Detalhes técni
 - Cancelar ou interromper não desfaz alterações em arquivos.
 - Testes visuais têm referências só para Windows; o canvas 3D é verificado por renderização e FPS, não por comparação de pixels.
 - Testado apenas em Windows 10, Node 24, Edge/Chrome.
+- **Jira:**
+  - **Não verificado com um Jira real:** os testes usam um Jira simulado, e a primeira consulta real valida o formato das respostas da API v3 (`/rest/api/3/search/jql`).
+  - **Fora do escopo:** webhooks, Jira Server/Data Center, outros sistemas e criação de issues.
+  - **Até 200 issues por consulta:** acima disso, restrinja o JQL, por exemplo por status ou data.
+  - **Fora do Windows:** o token fica salvo sem criptografia.

@@ -5,6 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/http/app.ts';
 import { isSafeProjectDir } from '../src/domain/paths.ts';
 import { setup } from './helpers.ts';
+import { JiraService } from '../src/services/jira.ts';
+import { JiraDemoClient } from '../src/services/jiraClient.ts';
+import { plainBox } from '../src/services/secret.ts';
 
 const TOKEN = 'a'.repeat(64);
 const HOST = '127.0.0.1:4317';
@@ -14,6 +17,7 @@ function http() {
   const app = buildApp({
     nexus: ctx.nexus, ceoToken: TOKEN, mode: 'real', backupDir: path.join(ctx.nexus.rootDir, 'backups'),
     allowedOrigins: new Set(['http://127.0.0.1:5173']), allowedHosts: new Set([HOST]),
+    jira: new JiraService({ nexus: ctx.nexus, box: plainBox, makeClient: () => new JiraDemoClient(), simulated: false, now: ctx.clock.get }),
   });
   const req = (method: 'GET' | 'POST' | 'PUT', url: string, opts: { body?: unknown; headers?: Record<string, string> } = {}) =>
     app.inject({ method, url, payload: opts.body as never, headers: { host: HOST, 'x-nexus-ceo': TOKEN, ...opts.headers } });

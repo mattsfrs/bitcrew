@@ -181,3 +181,29 @@ test('manage projects: archive hides and restores; delete needs the exact name',
   const all = await page.request.get('/api/projects?include=all').then((x) => x.json());
   expect(all.some((p: { name: string }) => p.name === name)).toBe(false);
 });
+
+test('Jira settings (demo): saved without calling Jira, token never shown, stopped while closed', async ({ page }) => {
+  await ready(page);
+  const projects = await page.request.get('/api/projects').then((r) => r.json());
+  if (!projects.length) await page.request.post('/api/projects', { data: { name: 'Projeto Jira E2E' } });
+  await ready(page);
+  await page.getByRole('button', { name: 'Configurações' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Configurações' });
+  await expect(dialog.getByText('Jira Cloud', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('Simulação: issues fictícias, sem chamar o Jira')).toBeVisible();
+  await dialog.getByPlaceholder('https://suaempresa.atlassian.net').fill('https://demo.atlassian.net');
+  await dialog.getByPlaceholder('voce@empresa.com').fill('demo@example.com');
+  await dialog.getByPlaceholder('Cole o token aqui').fill('ATATT-e2e-fake-token-ABCD');
+  await dialog.getByLabel('Ligada').check();
+  await dialog.getByRole('button', { name: 'Testar conexão' }).click();
+  await expect(page.getByText(/\[Simulação\] Conectado como/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Salvar' }).click();
+  await expect(dialog.getByText('Parada (empresa fechada)')).toBeVisible();
+  await expect(dialog.getByText(/Salvo: ••••ABCD/)).toBeVisible();
+  const cfg = await page.request.get('/api/integrations/jira');
+  const body = await cfg.text();
+  expect(body).not.toContain('ATATT-e2e-fake-token-ABCD');
+  expect((await cfg.json()).routes.map((r: { agentId: string }) => r.agentId)).toEqual(['iris', 'lyra']);
+  // Company is closed: nothing was imported.
+  expect((await cfg.json()).status.imported).toBe(0);
+});

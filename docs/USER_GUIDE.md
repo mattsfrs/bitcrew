@@ -7,7 +7,7 @@ A Bitcrew é a sua software house: sete funcionários de IA (Atlas — produto, 
 - Nenhuma tarefa, reunião ou jornada começa sozinha. Funcionários podem **propor**; só você aprova.
 - Nenhuma execução real acontece com o runtime desabilitado (padrão) — ⚙ Configurações.
 - Jornada de no máximo **4 horas por dia** (soma das jornadas); aviso 10 minutos antes do fim; encerramento automático no limite.
-- No máximo **2 execuções simultâneas** e nunca duas do mesmo funcionário.
+- De **1 a 7 execuções simultâneas**, escolhidas ao abrir a empresa (padrão 2), e nunca duas do mesmo funcionário. Acima de 3, a máquina usa mais memória (cerca de 300 MB por agente) e o limite do plano acaba mais rápido.
 - Ações sensíveis (instalar dependências, apagar arquivos, commit, push, merge, deploy, rede, banco de dados, comandos destrutivos) só com autorização **na jornada e na tarefa**. Um verificador local (guardião) bloqueia o resto e registra o bloqueio.
 - Métricas sem fonte oficial aparecem como **"Informação indisponível"**. Nada é estimado como se fosse real.
 
@@ -66,6 +66,17 @@ O título aceita o nome (Nova), o id ou a área (Marketing, Negócios, Engenhari
 3. Para a Iris criar ou alterar arquivos no Figma, marque também a ação sensível **external_service**.
 Detalhes e o que ainda não foi verificado: `docs/CLAUDE_INTEGRATION.md` → Figma.
 
+### Jira
+Issues do Jira podem virar tarefas automaticamente. Elas chegam como **propostas** e só rodam com a sua aprovação.
+1. **Configurar:** em ⚙ Configurações → Integrações → Jira Cloud, informe o endereço, o e-mail, o token de API, o filtro JQL, o projeto de destino e as regras (ex.: label `design` → Iris).
+2. **Ligar:** clique em *Testar conexão* e depois em *Salvar*, com a opção *Ligada* marcada.
+3. **Funcionamento:** com a empresa aberta, a Bitcrew consulta o Jira no intervalo escolhido.
+4. **Tarefas sem responsável:** uma issue sem regra correspondente vira tarefa sem responsável. Escolha o funcionário no painel da tarefa.
+5. **Origem externa:** a aprovação mostra o selo **Origem: Jira (texto externo)**. Confira a descrição antes de aprovar.
+6. **Comentários e status no Jira:** ficam desligados por padrão. Ligá-los é a sua autorização para publicar lá.
+
+Passo a passo e segurança: `docs/INTEGRATION_JIRA.md`.
+
 ### Decisões em Aprovações
 | Botão | Efeito |
 |---|---|
@@ -102,4 +113,4 @@ Mudar o escopo de uma tarefa aprovada **revoga** a aprovação e pede outra.
 - **Relatórios**: relatórios de jornada, atas e *Gerar status* (resumo por projeto do banco local, sem IA).
 
 ## 8. Configurações e dados
-⚙ Configurações: runtime (detectar, habilitar/desabilitar execução real), uso do plano (último sinal oficial) e *Criar backup do banco*. A conta, o plano e os limites da assinatura **não** são alterados pela aplicação.
+⚙ Configurações: runtime (detectar, habilitar/desabilitar execução real), uso do plano (último sinal oficial), integração com o Jira e *Criar backup do banco*. A conta, o plano e os limites da assinatura **não** são alterados pela aplicação.

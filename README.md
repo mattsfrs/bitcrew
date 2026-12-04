@@ -34,6 +34,7 @@ Quando vários agentes trabalham ao mesmo tempo no terminal, fica difícil saber
 - **Aprovações.** Toda tarefa, reunião e entrega passa pela sua aprovação. Funcionários podem propor, nunca aprovar.
 - **Jornada.** A empresa começa **fechada**. Você abre o expediente, escolhe quem trabalha, em quais projetos e por quanto tempo (até 4 h/dia).
 - **Reuniões, planejamento e relatórios.** Reuniões com ata, o Atlas quebra um pedido em tarefas, e relatórios de jornada e de status são gerados localmente.
+- **Integração com o Jira.** Issues de design viram tarefas propostas, atribuídas ao funcionário certo por regras, e o andamento pode voltar ao Jira como comentário. Os comentários ficam desligados por padrão. Veja [docs/INTEGRATION_JIRA.md](docs/INTEGRATION_JIRA.md).
 - **Sem API paga.** Usa o **Claude Code oficial** (`claude -p`) logado na sua conta. Não pede chave de API nem serviço externo.
 
 > Há também um **modo demonstração** que não usa IA nenhuma, para conhecer tudo sem gastar nada.
@@ -115,7 +116,7 @@ Cada funcionário é um subagente do Claude Code definido em [`.claude/agents/`]
 ## Segurança e controle
 
 - **Começa fechada.** A empresa sempre inicia fechada, inclusive depois de reiniciar. A execução real começa **desabilitada**.
-- **Limites.** No máximo 2 execuções simultâneas e nunca duas do mesmo funcionário.
+- **Limites.** De 1 a 7 execuções simultâneas (você escolhe ao abrir a empresa; padrão 2) e nunca duas do mesmo funcionário.
 - **Ações sensíveis** (instalar dependências, apagar arquivos, banco de dados, rede, credenciais, commit, push, merge, deploy) só rodam com autorização **na jornada e na tarefa**.
 - **Guardião.** Um hook `PreToolUse` revisa cada ferramenta numa execução real e bloqueia o que estiver fora do escopo.
 - **Rede local.** O servidor escuta só em `127.0.0.1`, com verificação de Host e Origin. O token do CEO fica em `data/ceo.token` e nunca vai para o navegador.
@@ -155,6 +156,7 @@ data/            bancos, token local e relatórios (fora do git)
 | Usar no dia a dia | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) |
 | O que ainda não existe ou não foi verificado | [docs/LIMITATIONS.md](docs/LIMITATIONS.md) |
 | Como a Bitcrew usa o Claude Code (e o Figma) | [docs/CLAUDE_INTEGRATION.md](docs/CLAUDE_INTEGRATION.md) |
+| Configurar a integração com o Jira | [docs/INTEGRATION_JIRA.md](docs/INTEGRATION_JIRA.md) |
 | Testes, critérios e revisão de segurança | [docs/QUALITY_REPORT.md](docs/QUALITY_REPORT.md) |
 | Arquitetura, motor 3D e direção de arte | [ARCHITECTURE](docs/ARCHITECTURE.md) · [OFFICE_3D_ENGINE](docs/OFFICE_3D_ENGINE.md) · [ART_DIRECTION](docs/ART_DIRECTION.md) |
 | Histórico de mudanças | [CHANGELOG.md](CHANGELOG.md) |

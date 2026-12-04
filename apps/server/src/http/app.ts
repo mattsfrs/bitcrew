@@ -7,6 +7,8 @@ import {
   type AgentId,
 } from '@nexus/shared';
 import { BulkCreateTasksSchema, CreatePlanRequestSchema } from '@nexus/shared/plan';
+import { JiraConfigInputSchema } from '@nexus/shared/jira';
+import type { JiraService } from '../services/jira.ts';
 import * as s from '../db/schema.ts';
 import { Nexus, NexusError } from '../services/nexus.ts';
 import { backupDb } from '../db/client.ts';
@@ -19,6 +21,7 @@ export interface AppOptions {
   allowedHosts: Set<string>;
   mode: 'real' | 'demo';
   backupDir: string;
+  jira: JiraService;
 }
 
 /** Settings the CEO may change from the UI. Anything else is rejected. */
@@ -110,7 +113,8 @@ export function buildApp(o: AppOptions): FastifyInstance {
     const all = q.projectId ? db.select().from(s.tasks).where(eq(s.tasks.projectId, q.projectId)).all() : db.select().from(s.tasks).all();
     // Tasks of archived projects are hidden from the board (still kept in the database).
     const rows = q.include === 'all' || q.projectId ? all : all.filter((t) => !archived.has(t.projectId));
-    return rows.sort((a, b) => b.updatedAt - a.updatedAt);
+    const links = o.jira.links();
+    return rows.sort((a, b) => b.updatedAt - a.updatedAt).map((t) => ({ ...t, jira: links.get(t.id) ?? null }));
   });
   app.post('/api/tasks', async (req, reply) => reply.code(201).send(nexus.createTask(CreateTaskSchema.parse(req.body), 'ceo')));
   app.post('/api/tasks/bulk', async (req, reply) => reply.code(201).send(nexus.createTasksBulk(BulkCreateTasksSchema.parse(req.body), 'ceo')));
@@ -121,7 +125,7 @@ export function buildApp(o: AppOptions): FastifyInstance {
   app.get('/api/tasks/:id', async (req) => {
     const taskId = id(req);
     return {
-      task: nexus.task(taskId),
+      task: { ...nexus.task(taskId), jira: o.jira.links().get(taskId) ?? null },
       comments: db.select().from(s.taskComments).where(eq(s.taskComments.taskId, taskId)).all(),
       approvals: db.select().from(s.approvals).where(eq(s.approvals.taskId, taskId)).orderBy(desc(s.approvals.createdAt)).all(),
       executions: db.select().from(s.executions).where(eq(s.executions.taskId, taskId)).orderBy(desc(s.executions.startedAt)).all(),
@@ -132,6 +136,7 @@ export function buildApp(o: AppOptions): FastifyInstance {
     const body = z.object({ scope: TaskScopeSchema, title: z.string().min(3).max(200).optional(), acceptanceCriteria: z.array(z.string().min(1).max(500)).max(30).optional() }).parse(req.body);
     return nexus.updateTaskScope(id(req), body);
   });
+  app.post('/api/tasks/:id/assign', async (req) => nexus.assignTask(id(req), z.object({ assigneeId: z.enum(AGENT_IDS) }).parse(req.body).assigneeId as AgentId));
   app.post('/api/tasks/:id/submit', async (req) => nexus.requestExecutionApproval(id(req), 'ceo'));
   app.post('/api/tasks/:id/enqueue', async (req) => nexus.enqueue(id(req)));
   app.post('/api/tasks/:id/cancel', async (req) => nexus.cancelTask(id(req)));
@@ -224,6 +229,14 @@ export function buildApp(o: AppOptions): FastifyInstance {
     nexus.bus.publish({ type: nexus.runtime.status().detected ? 'runtime.connected' : 'runtime.disconnected', source: 'system', message: nexus.runtime.status().detail });
     return nexus.runtime.status();
   });
+  /* integrations: Jira (token is write-only; responses never include it) */
+  app.get('/api/integrations/jira', async () => o.jira.publicConfig());
+  app.put('/api/integrations/jira', async (req) => o.jira.save(JiraConfigInputSchema.parse(req.body)));
+  app.post('/api/integrations/jira/test', async (req) => o.jira.test(z.object({
+    baseUrl: z.string().max(200).optional(), email: z.string().max(200).optional(), apiToken: z.string().max(2000).optional(),
+  }).parse(req.body ?? {})));
+  app.post('/api/integrations/jira/remove-credentials', async () => o.jira.clearCredentials());
+
   app.post('/api/backup', async () => ({ path: await backupDb(db, o.backupDir) }));
 
   return app;

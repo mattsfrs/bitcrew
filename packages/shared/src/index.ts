@@ -3,7 +3,8 @@ import { z } from 'zod';
 /* ───────────── Company policy constants ───────────── */
 export const POLICY = {
   maxDailyShiftMs: 4 * 60 * 60 * 1000,
-  maxConcurrency: 2,
+  /** Up to every employee at once. The CEO picks 1–7 per shift; the UI default stays 2 (RAM and plan usage). */
+  maxConcurrency: 7,
   maxCorrectionCycles: 2,
 } as const;
 
@@ -272,6 +273,11 @@ export const EVENT_TYPES = [
   'project.unarchived',
   'project.deleted',
   'emergency.stop',
+  'jira.imported',
+  'jira.unrouted',
+  'jira.error',
+  'jira.connected',
+  'jira.published',
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

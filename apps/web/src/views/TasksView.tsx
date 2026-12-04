@@ -1,4 +1,4 @@
-import { ListPlus, Plus } from 'lucide-react';
+import { ExternalLink, ListPlus, Plus } from 'lucide-react';
 import { TASK_STATUS_LABEL, type TaskStatus } from '@nexus/shared';
 import { useStore } from '../lib/store';
 import { cn } from '../lib/format';
@@ -36,18 +36,26 @@ export function TasksView() {
                 {list.map((t) => {
                   const a = agents.find((x) => x.id === t.assigneeId);
                   return (
-                    <button key={t.id} onClick={() => selectTask(t.id)}
-                      className={cn('w-full rounded-md border bg-elevated px-2.5 py-2 text-left transition-colors', selectedTaskId === t.id ? 'border-accent-2' : 'border-border-subtle hover:border-border')}>
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-[10px] text-text-3">{t.key}</span>
-                        <span className={cn('ml-auto text-[10px]', t.status === 'blocked' ? 'text-warning' : t.status === 'rejected' ? 'text-error' : 'text-text-3')}>{TASK_STATUS_LABEL[t.status]}</span>
-                      </div>
-                      <div className="mt-0.5 line-clamp-2 text-[13px] leading-snug">{t.title}</div>
-                      <div className="mt-1.5 flex items-center gap-1.5 text-2xs text-text-3">
-                        {a && <PixelAvatar palette={a.character?.palette} hair={String(a.character?.traits.hair ?? '')} size={16} />}
-                        {a?.name}<span className="ml-auto">{projects.find((p) => p.id === t.projectId)?.name}</span>
-                      </div>
-                    </button>
+                    <div key={t.id} className={cn('relative rounded-md border bg-elevated transition-colors', selectedTaskId === t.id ? 'border-accent-2' : 'border-border-subtle hover:border-border')}>
+                      {/* The Jira link sits outside the card button (no link nested in a button). */}
+                      {t.jira && (
+                        <a href={t.jira.url} target="_blank" rel="noopener noreferrer" title="Abrir a issue no Jira"
+                          className="absolute left-[60px] top-[7px] z-10 inline-flex items-center gap-0.5 rounded bg-accent-2/12 px-1 font-mono text-[10px] text-accent-2 hover:underline">
+                          {t.jira.key}<ExternalLink size={9} />
+                        </a>
+                      )}
+                      <button onClick={() => selectTask(t.id)} className="w-full px-2.5 py-2 text-left">
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-[52px] shrink-0 truncate font-mono text-[10px] text-text-3">{t.key}</span>
+                          <span className={cn('ml-auto text-[10px]', t.status === 'blocked' ? 'text-warning' : t.status === 'rejected' ? 'text-error' : 'text-text-3')}>{TASK_STATUS_LABEL[t.status]}</span>
+                        </div>
+                        <div className="mt-0.5 line-clamp-2 text-[13px] leading-snug">{t.title}</div>
+                        <div className="mt-1.5 flex items-center gap-1.5 text-2xs text-text-3">
+                          {a && <PixelAvatar palette={a.character?.palette} hair={String(a.character?.traits.hair ?? '')} size={16} />}
+                          {a?.name ?? (t.assigneeId ? '' : <span className="text-warning">Sem responsável</span>)}<span className="ml-auto">{projects.find((p) => p.id === t.projectId)?.name}</span>
+                        </div>
+                      </button>
+                    </div>
                   );
                 })}
                 {list.length === 0 && <div className="px-1 py-2 text-2xs text-text-3">Vazio</div>}

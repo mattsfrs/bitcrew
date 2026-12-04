@@ -12,10 +12,16 @@ export function openDb(file: string): DB {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const sqlite = new Database(file);
   sqlite.pragma('journal_mode = WAL');
-  sqlite.pragma('foreign_keys = ON');
   sqlite.pragma('busy_timeout = 5000');
   const db = drizzle(sqlite, { schema }) as DB;
+  // Migrations that rebuild a table (DROP + RENAME) must run with foreign keys OFF: the PRAGMA inside a
+  // migration is ignored within its transaction, and with FKs ON the DROP would cascade-delete child rows
+  // (comments, dependencies, artifacts). Integrity is checked right after.
+  sqlite.pragma('foreign_keys = OFF');
   migrate(db, { migrationsFolder: MIGRATIONS_DIR });
+  sqlite.pragma('foreign_keys = ON');
+  const broken = sqlite.pragma('foreign_key_check') as unknown[];
+  if (broken.length) throw new Error(`Banco de dados com ${broken.length} referência(s) inválida(s) após a migração. Restaure um backup de data/backups.`);
   return db;
 }
 

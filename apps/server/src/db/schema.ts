@@ -99,7 +99,8 @@ export const tasks = sqliteTable('tasks', {
   title: text('title').notNull(),
   description: text('description').notNull().default(''),
   objective: text('objective').notNull().default(''),
-  assigneeId: text('assignee_id').notNull().references(() => agents.id),
+  /** Null only for tasks imported from Jira that matched no routing rule (the CEO picks the employee). */
+  assigneeId: text('assignee_id').references(() => agents.id),
   status: text('status').notNull().default('draft'),
   priority: text('priority').notNull().default('medium'),
   complexity: text('complexity').notNull().default('M'),
@@ -109,7 +110,7 @@ export const tasks = sqliteTable('tasks', {
   scope: json<import('@nexus/shared').TaskScope>('scope').notNull(),
   scopeHash: text('scope_hash').notNull(),
   restrictions: text('restrictions').notNull().default(''),
-  createdBy: text('created_by').notNull(), // 'ceo' or agent id (proposal)
+  createdBy: text('created_by').notNull(), // 'ceo', agent id (proposal) or 'jira' (imported issue)
   correctionCycle: integer('correction_cycle').notNull().default(0),
   createdAt: ts('created_at').notNull(),
   updatedAt: ts('updated_at').notNull(),
@@ -315,3 +316,54 @@ export const meetingMessages = sqliteTable('meeting_messages', {
   startedAt: ts('started_at').notNull(),
   endedAt: ts('ended_at'),
 }, (t) => [index('meeting_messages_meeting_idx').on(t.meetingId)]);
+
+/* ───────────── Jira integration (polling) ───────────── */
+
+/** Single row ('default'). The API token is stored encrypted (Windows DPAPI) and never leaves the server. */
+export const jiraConfig = sqliteTable('jira_config', {
+  id: text('id').primaryKey(),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
+  baseUrl: text('base_url').notNull(),
+  email: text('email').notNull(),
+  /** 'dpapi:<base64>' or 'plain:<token>'. Never selected into API responses, events or logs. */
+  tokenSecret: text('token_secret'),
+  tokenLast4: text('token_last4'),
+  jql: text('jql').notNull(),
+  intervalMs: integer('interval_ms').notNull(),
+  projectId: text('project_id').notNull().references(() => projects.id),
+  routes: json<import('@nexus/shared/jira').JiraRoute[]>('routes').notNull(),
+  commentsEnabled: integer('comments_enabled', { mode: 'boolean' }).notNull().default(false),
+  transitionsEnabled: integer('transitions_enabled', { mode: 'boolean' }).notNull().default(false),
+  transitionOnStart: text('transition_on_start').notNull().default(''),
+  transitionOnDone: text('transition_on_done').notNull().default(''),
+  lastPollAt: ts('last_poll_at'),
+  lastOkAt: ts('last_ok_at'),
+  nextPollAt: ts('next_poll_at'),
+  failures: integer('failures').notNull().default(0),
+  lastError: text('last_error'),
+  updatedAt: ts('updated_at').notNull(),
+});
+
+/** One row per imported issue: the unique key is what prevents creating the same task twice. */
+export const jiraLinks = sqliteTable('jira_links', {
+  issueKey: text('issue_key').primaryKey(),
+  issueId: text('issue_id').notNull(),
+  issueUrl: text('issue_url').notNull(),
+  taskId: text('task_id').notNull().references(() => tasks.id),
+  summary: text('summary').notNull().default(''),
+  createdAt: ts('created_at').notNull(),
+}, (t) => [uniqueIndex('jira_links_task_idx').on(t.taskId)]);
+
+/** Comments/transitions waiting to be sent to Jira (sent only while the company is open; retried with backoff). */
+export const jiraOutbox = sqliteTable('jira_outbox', {
+  id: text('id').primaryKey(),
+  issueKey: text('issue_key').notNull(),
+  kind: text('kind', { enum: ['comment', 'transition'] }).notNull(),
+  body: text('body').notNull(),
+  status: text('status', { enum: ['pending', 'sent', 'failed'] }).notNull().default('pending'),
+  attempts: integer('attempts').notNull().default(0),
+  nextAttemptAt: ts('next_attempt_at').notNull(),
+  lastError: text('last_error'),
+  createdAt: ts('created_at').notNull(),
+  sentAt: ts('sent_at'),
+}, (t) => [index('jira_outbox_status_idx').on(t.status)]);

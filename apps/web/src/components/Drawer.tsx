@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { X, Pause, Send, Ban, ListPlus } from 'lucide-react';
+import { X, Pause, Send, Ban, ListPlus, ExternalLink } from 'lucide-react';
 import { AGENT_STATUS_LABEL, AGENT_STATUS_TONE, TASK_STATUS_LABEL } from '@nexus/shared';
 import { useStore } from '../lib/store';
 import { api } from '../lib/api';
 import { fmtRelative } from '../lib/format';
-import { Badge, Button, Textarea } from './ui/primitives';
+import { Badge, Button, Select, Textarea } from './ui/primitives';
 import { PixelAvatar } from './PixelAvatar';
 import type { Approval, Task } from '../lib/types';
 
@@ -82,17 +82,31 @@ function TaskDetail({ id }: { id: string }) {
   const t = data.task;
   const agent = agents.find((a) => a.id === t.assigneeId);
   const project = projects.find((p) => p.id === t.projectId);
-  const canSubmit = ['draft', 'proposed', 'blocked'].includes(t.status);
+  const canSubmit = ['draft', 'proposed', 'blocked'].includes(t.status) && Boolean(t.assigneeId);
+  const canAssign = ['draft', 'proposed'].includes(t.status);
   const canEnqueue = t.status === 'approved' && state?.company.status === 'open';
   return (
     <>
       <div className="border-b border-border-subtle p-4">
-        <div className="font-mono text-2xs text-text-3">{t.key} · {project?.name}</div>
+        <div className="flex items-center gap-1.5 font-mono text-2xs text-text-3">
+          {t.key} · {project?.name}
+          {t.jira && <a href={t.jira.url} target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex items-center gap-1 rounded bg-accent-2/12 px-1.5 text-accent-2 hover:underline" title="Abrir a issue no Jira">Jira {t.jira.key}<ExternalLink size={11} /></a>}
+        </div>
         <div className="mt-0.5 text-[15px] font-semibold">{t.title}</div>
         <div className="mt-1.5 flex items-center gap-1.5">
           <Badge tone="info">{TASK_STATUS_LABEL[t.status]}</Badge><Badge>{t.priority}</Badge><Badge>{t.complexity}</Badge>
-          <span className="text-2xs text-text-2">{agent?.name}</span>
+          <span className="text-2xs text-text-2">{agent?.name ?? 'Sem responsável'}</span>
         </div>
+        {t.createdBy === 'jira' && <p className="mt-2 rounded border border-warning/30 bg-warning/10 px-2 py-1 text-2xs text-warning">Origem: Jira (texto externo). Leia a descrição com atenção antes de aprovar.</p>}
+        {canAssign && (
+          <label className="mt-2 flex items-center gap-2 text-2xs text-text-2">
+            {t.assigneeId ? 'Responsável' : <b className="text-warning">Definir responsável</b>}
+            <Select className="h-7 w-40" value={t.assigneeId ?? ''} onChange={(e) => e.target.value && run(() => api.post(`/api/tasks/${id}/assign`, { assigneeId: e.target.value }), 'Responsável definido')}>
+              {!t.assigneeId && <option value="">Escolher…</option>}
+              {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </Select>
+          </label>
+        )}
       </div>
       <div className="flex flex-wrap gap-1.5 border-b border-border-subtle px-4 py-2.5">
         {canSubmit && <Button size="sm" variant="primary" onClick={() => run(() => api.post(`/api/tasks/${id}/submit`), 'Enviada para aprovação')}><Send size={13} />Enviar para aprovação</Button>}

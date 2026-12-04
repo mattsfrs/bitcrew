@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AGENT_IDS, AGENT_TOOL_ALLOWLIST, SENSITIVE_ACTIONS, type AgentId } from '@nexus/shared';
+import { AGENT_IDS, AGENT_TOOL_ALLOWLIST, POLICY, SENSITIVE_ACTIONS, type AgentId } from '@nexus/shared';
 import { useStore } from '../lib/store';
 import { api } from '../lib/api';
 import { fmtDuration } from '../lib/format';
 import { Button, Dialog, Field, Input, Select, Textarea } from './ui/primitives';
 import { PixelAvatar } from './PixelAvatar';
+import { JiraSettings } from './JiraSettings';
 
 const SENSITIVE_LABEL: Record<string, string> = {
   install_dependencies: 'Instalar dependências', destructive_command: 'Comandos destrutivos', delete_files: 'Excluir arquivos',
@@ -67,8 +68,10 @@ export function OpenCompanyDialog() {
           <Field label="Duração (min)" hint={`Saldo de hoje: ${fmtDuration(state?.daily.remainingMs ?? 0)}`}>
             <Input type="number" min={5} max={maxMin} value={duration} onChange={(e) => setDuration(Number(e.target.value))} />
           </Field>
-          <Field label="Agentes simultâneos" hint="Máximo 2">
-            <Select value={concurrency} onChange={(e) => setConcurrency(Number(e.target.value))}><option value={1}>1</option><option value={2}>2</option></Select>
+          <Field label="Agentes simultâneos" hint={concurrency > 3 ? 'Atenção: mais memória e o limite do plano acaba mais rápido.' : `Máximo ${POLICY.maxConcurrency}`}>
+            <Select value={concurrency} onChange={(e) => setConcurrency(Number(e.target.value))}>
+              {Array.from({ length: POLICY.maxConcurrency }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+            </Select>
           </Field>
           <Field label="Encerramento"><div className="flex h-8 items-center font-mono text-sm">{endsAt}</div></Field>
         </div>
@@ -244,6 +247,10 @@ export function SettingsDialog() {
             )}
             <div className="mt-2 text-text-3">Registros oficiais de execuções: {usage?.records.filter((r) => r.origin === 'official').length ?? 0} · estimativas: {usage?.records.filter((r) => r.origin === 'estimate').length ?? 0} · manuais: {usage?.records.filter((r) => r.origin === 'manual').length ?? 0}</div>
           </div>
+        </section>
+        <section>
+          <h3 className="mb-2 text-2xs font-semibold uppercase tracking-wider text-text-3">Integrações</h3>
+          <JiraSettings open={dialog === 'settings'} />
         </section>
         <section>
           <h3 className="mb-2 text-2xs font-semibold uppercase tracking-wider text-text-3">Dados</h3>

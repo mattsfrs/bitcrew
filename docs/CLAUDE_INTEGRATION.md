@@ -70,7 +70,7 @@ Bloqueios aparecem na app como evento `tool.denied`.
 ## Recuperação, cancelamento e concorrência
 - **Reinício do servidor:** execuções em andamento são marcadas como falhas; se o processo `claude` ainda existir (no Windows o filho sobrevive ao pai), ele é encerrado — só depois de confirmar pelo `tasklist` que o PID ainda é `claude.exe`. A tarefa fica bloqueada, a fila é esvaziada (tarefas voltam a "aprovada") e a empresa fica **pausada**: nada recomeça sozinho.
 - **Cancelamento:** `taskkill /PID <pid> /T /F` (árvore inteira); arquivos preservados; a vaga libera a próxima tarefa da fila.
-- **Concorrência:** no máximo 2 execuções e nunca duas do mesmo funcionário. Pausar a empresa deixa terminar o que está rodando e não inicia nada novo.
+- **Concorrência:** de 1 a 7 execuções simultâneas (o CEO escolhe ao abrir a jornada; padrão 2) e nunca duas do mesmo funcionário. Pausar a empresa deixa terminar o que está rodando e não inicia nada novo.
 - Cobertos por testes em `apps/server/test/workflow.test.ts`, `guard.test.ts` e `runtime.test.ts`.
 
 ## Reuniões (Fase 6) — implementado, **ainda sem execução real**

@@ -15,6 +15,13 @@
       "when": 1796333011144,
       "tag": "0001_smooth_selene",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796396744693,
+      "tag": "0002_jira_integration",
+      "breakpoints": true
     }
   ]
 }

@@ -35,9 +35,11 @@ function Decision({ a }: { a: Approval }) {
           <div className="flex items-center gap-2">
             <Badge tone="warning">{KIND_LABEL[a.kind] ?? a.kind}</Badge>
             <span className="font-mono text-2xs text-text-3">{String(a.payload.key ?? '')}</span>
+            {a.payload.origin?.kind === 'jira' && <Badge tone="error">Origem: Jira (texto externo){a.payload.origin.key ? ` · ${a.payload.origin.key}` : ''}</Badge>}
             <span className="ml-auto text-2xs text-text-3">solicitado por {a.requestedBy} · {fmtRelative(a.createdAt)}</span>
           </div>
           <div className="mt-1 text-[14px] font-semibold">{a.title}</div>
+          {a.payload.origin?.kind === 'jira' && <p className="mt-1 text-2xs text-warning">Esta tarefa veio de uma issue do Jira escrita por terceiros. Confira se a descrição não pede nada fora do escopo antes de aprovar.</p>}
           {a.description && <p className="mt-0.5 text-xs text-text-2">{a.description}</p>}
         </div>
       </div>

@@ -3,6 +3,7 @@ const SECRET_PATTERNS: RegExp[] = [
   /sk-[A-Za-z0-9]{20,}/g,
   /gh[pousr]_[A-Za-z0-9]{20,}/g,
   /AKIA[0-9A-Z]{16}/g,
+  /ATATT[A-Za-z0-9_=-]{20,}/g, // Atlassian API tokens
   /eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{5,}/g,
   /(?<=(?:password|passwd|secret|token|api[_-]?key)\s*[=:]\s*)["']?[^\s"']{4,}/gi,
 ];
